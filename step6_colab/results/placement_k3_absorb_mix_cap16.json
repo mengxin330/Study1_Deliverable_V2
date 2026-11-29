@@ -1,0 +1,16 @@
+{
+  "k": 3,
+  "cap": 16,
+  "frac": 0.01,
+  "iters": 1000000,
+  "restarts": 5,
+  "eligible": 21830,
+  "n_r0": 21612,
+  "n_picked": 218,
+  "absorbed": 4162,
+  "absorbed_r0": 4126,
+  "absorbed_picked": 36,
+  "rate_of_eligible": 0.19065506184150252,
+  "rate_of_all": 0.063507080078125,
+  "bits_saved": 24972
+}
