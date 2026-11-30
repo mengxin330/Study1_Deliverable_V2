@@ -11,3 +11,5 @@ checkpoints/*/last.pth
 # OS
 .DS_Store
 Thumbs.db
+# superseded delay checkpoints (state_dicts reload to 38-42%); kept locally only
+checkpoints_BAD_backup/

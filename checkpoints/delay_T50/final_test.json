@@ -1,8 +1,8 @@
 {
-  "acc": 84.53735853909465,
-  "loss": 0.5570626060167948,
-  "best_val": 89.75211466165413,
-  "best_epoch": 8,
+  "acc": 87.20760233918129,
+  "loss": 0.3897718588020979,
+  "best_val": 88.57002360346185,
+  "best_epoch": 4,
   "model": "SNN_synaptic_recurrent_delays",
   "seed": 1111
 }

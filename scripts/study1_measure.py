@@ -217,8 +217,16 @@ FANOUT = {
 
 
 # test accuracy on the full 2,264-sample SHD test split (from each final_test.json)
+#
+# The three DelRec numbers were re-measured after the original delay_T{50,100,140}
+# checkpoints turned out to be unusable (their state_dicts reloaded to 38-42% while
+# their final_test.json claimed 83-85%). The reruns below are the healthy weights:
+#   per_syn_T50_5ep   87.2076   (time_step 28, 5 epochs, best epoch 4)
+#   per_syn_T100_good 90.8772   (time_step 14, 10 epochs, best epoch 8)
+#   per_syn_T140_5ep  85.4386   (time_step 10, 5 epochs, best epoch 4)
+# The six PMSN checkpoints are unchanged, so their numbers stay as measured before.
 
-ACC = {("delay", 50): 84.54, ("delay", 100): 84.30, ("delay", 140): 83.81,
+ACC = {("delay", 50): 87.2076, ("delay", 100): 90.8772, ("delay", 140): 85.4386,
 
        ("lif", 50): 88.96, ("lif", 100): 86.40, ("lif", 140): 87.10,
 
@@ -230,13 +238,18 @@ ACC = {("delay", 50): 84.54, ("delay", 100): 84.30, ("delay", 140): 83.81,
 
 #     s = 1.0 + sigma ;  L = ceil(1 + max_d + s) + 1
 
-# with sigma = 10.0 and max_d = 35.09 / 41.59 / 37.18 (from each final_delays.npz).
+# with sigma = 10.0 and max_d = 45.7907 / 50.4272 / 50.0145 (from each new
+# final_delays.npz: per_syn_T50_5ep / per_syn_T100_good / per_syn_T140_5ep).
 
 # This is the sliding-window length the kernel actually needs, and it is 11 slots
 
 # deeper than ceil(max_d) + 2 because the triangular kernel has half-width 1+sigma.
+#
+#   T=50   L = ceil(1 + 45.7907 + 11) + 1 = 58 + 1 = 59
+#   T=100  L = ceil(1 + 50.4272 + 11) + 1 = 63 + 1 = 64
+#   T=140  L = ceil(1 + 50.0145 + 11) + 1 = 63 + 1 = 64
 
-SLOTS = {50: 49, 100: 55, 140: 51}
+SLOTS = {50: 59, 100: 64, 140: 64}
 
 
 

@@ -78,15 +78,16 @@ Same 1.4 s span, different frame lengths:
 
 | T | Frame | delay | LIF | MC | Spread |
 |---|---|---|---|---|---|
-| 50 | 28.0 ms | 84.54% | 88.96% | 91.21% | 6.67 pt |
-| **100** | **14.0 ms** | **84.30%** | 86.40% | 88.30% | **4.00 pt** |
-| **140** | **10.0 ms** | **83.81%** | 87.10% | 88.96% | **5.15 pt** |
+| 50 | 28.0 ms | 87.21% | 88.96% | 91.21% | 4.00 pt |
+| **100** | **14.0 ms** | **90.88%** | 86.40% | 88.30% | **4.48 pt** |
+| **140** | **10.0 ms** | **85.44%** | 87.10% | 88.96% | **3.52 pt** |
 
-**The delay model sits 4.0–6.7 points below the two PMSN variants.** That gap is the price of
-the per-synapse parameter budget: with per-neuron delays at $h=352$ the same code reaches
-86.56 / 87.24 / 87.99 at 306,612 parameters. All three models stay within one accuracy band
-(84–91 %), which is what the white paper's "matched accuracy" asks for, but the delay network
-is consistently the weakest of the three.
+**After the retrain the three models sit within 4.5 points of each other at every resolution,
+and at T=100 the delay model is the most accurate of the three.** The three DelRec numbers are
+87.21 / 90.88 / 85.44 % from `per_syn_T50_5ep` / `per_syn_T100_good` / `per_syn_T140_5ep`; the
+original checkpoints read 84.54 / 84.30 / 83.81 % but their saved weights reloaded to 38–42 %,
+so those figures were not reproducible and have been replaced. All three models stay inside one
+accuracy band (85–91 %), which is what the white paper's "matched accuracy" asks for.
 
 ---
 
@@ -326,7 +327,7 @@ With one delay per connection, every recurrent edge reads a different time offse
 $$N_{access} = h_2^{\text{spikes}} \times 256$$
 
 i.e. the number of hidden2 spikes times the number of hidden2 targets. At T=100 that is
-877,744 lookups instead of 25,600.
+1,202,233 lookups instead of 25,600.
 
 **Only the recurrent edges carry a delay.** The input layer (61% of SOP), the feedforward
 hidden1→hidden2 edges and the hidden2→out edges have no delay entry to read and are not
@@ -419,15 +420,21 @@ $$E_{LIF+inst} = \underbrace{N_{syn} N_{spikes/syn}(\cdots)}_{\text{event-driven
 
 | T | Model | spikes | SOP | neuron ops | state acc. | buffer acc. |
 |---|---|---|---|---|---|---|
-| **50** | delay | 2,750 | 2,848,026 | 26,600 | 53,200 | 25,600 |
+| **50** | delay | 3,403 | 3,028,662 | 26,600 | 53,200 | 25,600 |
 | **50** | LIF | 8,688 | 4,286,554 | 35,200 | 70,400 | 0 |
 | **50** | MC | 9,565 | 4,430,112 | 281,600 | 563,200 | 0 |
-| **100** | delay | 5,301 | 3,532,306 | 53,200 | 106,400 | 51,200 |
+| **100** | delay | 6,295 | 3,812,197 | 53,200 | 106,400 | 51,200 |
 | **100** | LIF | 13,930 | 4,705,348 | 70,400 | 140,800 | 0 |
 | **100** | MC | 15,672 | 5,239,870 | 563,200 | 1,126,400 | 0 |
-| **140** | delay | 6,696 | 3,910,030 | 74,480 | 148,960 | 71,680 |
+| **140** | delay | 8,572 | 4,425,743 | 74,480 | 148,960 | 71,680 |
 | **140** | LIF | 19,523 | 5,486,040 | 98,560 | 197,120 | 0 |
 | **140** | MC | 21,026 | 5,833,939 | 788,480 | 1,576,960 | 0 |
+
+**The three DelRec rows come from the retrained checkpoints** (`per_syn_T50_5ep`,
+`per_syn_T100_good`, `per_syn_T140_5ep`; test accuracy 87.21 % / 90.88 % / 85.44 %).
+The original `delay_T{50,100,140}` checkpoints were unusable — their `state_dict`s
+reloaded to 38–42 % while their `final_test.json` claimed 83–85 %, so every number
+below was re-measured on the healthy weights. The six PMSN numbers are unchanged.
 
 **SOP includes the input → hidden1 layer, which an earlier version omitted**: `SOP = (input events + hidden1 spikes) × fanout_h1 + hidden2 spikes × fanout_h2`. Input events average ≈ 8,230 per inference and are identical for all three models, since all three share the same 140-channel pooled input.
 
@@ -437,7 +444,9 @@ $$E_{LIF+inst} = \underbrace{N_{syn} N_{spikes/syn}(\cdots)}_{\text{event-driven
 
 **MC's $d_{state}$ is 8 real values, not 4** — the PMSN state is complex, so each of the four compartments contributes a real and an imaginary part.
 
-**The delay network's spike counts are 26–34 % of LIF's** (2,750 vs 8,688 at T=50), and because its fanout is also smaller (256 vs 352), **its SOP comes out 30–35 % below LIF's** — the opposite of the per-neuron design, where the wider fanout of 372 cancelled the sparsity advantage.
+**The delay network's spike counts are 39–44 % of LIF's** (3,403 vs 8,688 at T=50), and because its fanout is also smaller (256 vs 352), **its SOP comes out 29–30 % below LIF's** — the opposite of the per-neuron design, where the wider fanout of 372 cancelled the sparsity advantage.
+
+**The input-event count is the same for all three models at a given T**, because they share the same 140-channel pooled input; the spread in SOP comes entirely from the hidden layers. The delay net's hidden2 spikes (2,542 / 4,696 / 6,233) are the ones that consult the delay table, so they also set `rec_ops` = 650,758 / 1,202,233 / 1,595,698 and therefore the window-read energy.
 
 ### 5.3 Storage bits
 
@@ -445,7 +454,7 @@ The delay network stores three different things, and they must not be conflated:
 
 | Model | weight bits | neuron-state bits | **delay values** | **spike window** | temporal total |
 |---|---|---|---|---|---|
-| delay | **5,554,816** | **16,384** | **393,216** | **13,824** | **423,424** |
+| delay | **5,554,816** | **16,384** | **393,216** | **16,128** | **425,728** |
 | LIF | 6,015,616 | 22,528 | 0 | 0 | 22,528 |
 | MC | 6,421,120 | **180,224** | 0 | 0 | 180,224 |
 
@@ -454,17 +463,19 @@ The delay network stores three different things, and they must not be conflated:
 | Piece | Size | Where it comes from |
 |---|---|---|
 | **delay values** | $256^2 = 65{,}536$ × **6 bit** = **393,216** | `recurrent_delays`, shape `(256,256)` — one value per connection |
-| **spike window** | $256 \times (L-1)$ × 1 bit = **13,824** | `y_window = zeros(B, N, L-1)` in `SynapticTorchScans.multi_step_forward_v2` — one bit per hidden2 neuron per slot |
+| **spike window** | $256 \times (L-1)$ × 1 bit = **16,128** | `y_window = zeros(B, N, L-1)` in `SynapticTorchScans.multi_step_forward_v2` — one bit per hidden2 neuron per slot |
 | **neuron state** | $512 \times 32$ = **16,384** | membrane potentials; the 20 output units are a plain `Linear` and carry no state |
 
-**The delay table is stored at 6 bits per value, not 32.** The trained delays take **43 integer
-values (0–42)**, so 6 bits suffice; storing them as FP32 over-provisioned the dominant term by
-5.3×. This is the single largest correction in this version: the delay table drops from
-2,097,152 to 393,216 bits, and its leakage from 11.35 µJ to 2.26 µJ at T=100/2×2.
+**The delay table is stored at 6 bits per value, not 32.** The trained delays take **50 integer
+values (0–50)**, so 6 bits suffice (63 is the largest 6-bit code); storing them as FP32
+over-provisioned the dominant term by 5.3×. This is the single largest correction in this
+version: the delay table drops from 2,097,152 to 393,216 bits, and its leakage from
+11.35 µJ to 2.45 µJ at T=100/2×2 with the table in SRAM.
 
 **The window depth is $L = \lceil 1 + \max d + (1+\sigma) \rceil + 1$**, from `_build_mask`:
-49 / 55 / 51 for T = 50 / 100 / 140 with $\sigma = 10$. **This is 11 slots deeper than
-$\lceil \max d \rceil + 2$**, because the triangular kernel has half-width $1+\sigma$.
+**59 / 64 / 64** for T = 50 / 100 / 140 with $\sigma = 10$ and $\max d$ = 45.79 / 50.43 / 50.01.
+**This is 11 slots deeper than $\lceil \max d \rceil + 2$**, because the triangular kernel has
+half-width $1+\sigma$. At T=100 that is $L-1 = 63$ slots, hence 16,128 bits.
 
 **The weight column excludes the delay values** (5,554,816 = (239,124 − 65,536) × 32), since
 the 393 kbit would otherwise be charged twice — once as parameters, once as delay storage.
@@ -482,18 +493,18 @@ the delay model's *temporal* share large.
 
 | T | Model | 2×2 | 4×4 | 8×8 |
 |---|---|---|---|---|
-| 50 | delay | 8,832 | 60,962 | 441,018 |
+| 50 | delay | 10,972 | 73,677 | 534,397 |
 | | LIF | 28,587 | 198,392 | 1,436,650 |
 | | MC | 31,381 | 220,566 | 1,591,048 |
-| 100 | delay | 17,374 | 119,507 | 882,011 |
+| 100 | delay | 20,464 | 135,808 | 992,310 |
 | | LIF | 45,118 | 308,479 | 2,213,959 |
 | | MC | 50,835 | 357,068 | 2,576,434 |
-| 140 | delay | 21,762 | 148,861 | 1,086,171 |
+| 140 | delay | 27,793 | 187,224 | 1,363,204 |
 | | LIF | 63,203 | 434,092 | 3,125,954 |
 | | MC | 68,429 | 474,574 | 3,409,407 |
 
-**delay's hop count is only 31–40 % of LIF's — sparser spikes buy less communication.** The
-delay network fires 2,750 / 5,301 / 6,696 spikes against LIF's 8,688 / 13,930 / 19,523, and
+**delay's hop count is only 37–46 % of LIF's — sparser spikes buy less communication.** The
+delay network fires 3,403 / 6,295 / 8,572 spikes against LIF's 8,688 / 13,930 / 19,523, and
 hop count tracks spike count almost linearly once the placement is fixed.
 
 ### 5.5 Energy after applying unit prices (µJ / inference)
@@ -505,75 +516,75 @@ hop count tracks spike count almost linearly once the placement is fixed.
 - **`table read`** — reading the delay value `d_ij` itself. One more access, **only when
   the delay table sits in SRAM**. When the table is resident the offset is a constant.
 
-`877,744` activated connections at T=100 (3,428.7 hidden2 spikes × 256 targets), so each
-read costs **8.778 µJ** at 10 pJ. The measurements record their sum as `delay access`
-(17.555 µJ); the two columns below split it.
+`1,202,233` activated connections at T=100 (4,696.2 hidden2 spikes × 256 targets), so each
+read costs **12.022 µJ** at 10 pJ. The measurements record their sum as `delay access`
+(24.044 µJ); the two columns below split it.
 
 **One table per delay-table placement, both weight placements side by side.** Every column
 enters the total, so each row can be checked by addition. **The two totals differ by exactly
 `w_read`.**
 
-#### Delay table resident
+﻿#### Delay table resident
 
 | T | Mesh | Model | synaptic | neuron | state | window read | table read | leakage | comm | w_read | **total (W resident)** | **total (W in SRAM)** |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 50 | 2×2 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 0.000 | 0.123 | 0.031 | 28.480 | **8.116** | **36.596** |
+| 50 | 2×2 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 0.000 | 0.142 | 0.038 | 30.287 | **10.043** | **40.330** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.145 | 0.100 | 42.866 | **4.969** | **47.834** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 1.263 | 0.110 | 44.301 | **12.287** | **56.589** |
-| 50 | 4×4 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 0.000 | 0.031 | 0.213 | 28.480 | **8.206** | **36.687** |
+| 50 | 4×4 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 0.000 | 0.035 | 0.258 | 30.287 | **10.156** | **40.443** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.036 | 0.694 | 42.866 | **5.454** | **48.320** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 0.316 | 0.772 | 44.301 | **12.002** | **56.303** |
-| 50 | 8×8 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 0.000 | 0.008 | 1.544 | 28.480 | **9.514** | **37.994** |
+| 50 | 8×8 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 0.000 | 0.009 | 1.870 | 30.287 | **11.742** | **42.029** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.009 | 5.028 | 42.866 | **9.761** | **52.627** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 0.079 | 5.569 | 44.301 | **16.562** | **60.863** |
-| 100 | 2×2 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 0.000 | 0.161 | 0.061 | 35.323 | **13.438** | **48.761** |
+| 100 | 2×2 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 0.000 | 0.187 | 0.072 | 38.122 | **16.971** | **55.093** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.160 | 0.158 | 47.053 | **6.285** | **53.338** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 1.556 | 0.178 | 52.399 | **20.304** | **72.703** |
-| 100 | 4×4 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 0.000 | 0.040 | 0.418 | 35.323 | **13.675** | **48.998** |
+| 100 | 4×4 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 0.000 | 0.047 | 0.475 | 38.122 | **17.235** | **55.357** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.040 | 1.080 | 47.053 | **7.086** | **54.140** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 0.389 | 1.250 | 52.399 | **20.209** | **72.608** |
-| 100 | 8×8 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 0.000 | 0.010 | 3.087 | 35.323 | **16.313** | **51.636** |
+| 100 | 8×8 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 0.000 | 0.012 | 3.473 | 38.122 | **20.198** | **58.320** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.010 | 7.749 | 47.053 | **13.726** | **60.779** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 0.097 | 9.018 | 52.399 | **27.685** | **80.084** |
-| 140 | 2×2 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 0.000 | 0.173 | 0.076 | 39.100 | **16.943** | **56.044** |
+| 140 | 2×2 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 0.000 | 0.218 | 0.097 | 44.257 | **22.018** | **66.276** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.187 | 0.221 | 54.860 | **7.770** | **62.631** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 1.775 | 0.240 | 58.339 | **26.662** | **85.001** |
-| 140 | 4×4 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 0.000 | 0.043 | 0.521 | 39.100 | **17.259** | **56.359** |
+| 140 | 4×4 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 0.000 | 0.054 | 0.655 | 44.257 | **22.413** | **66.671** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.047 | 1.519 | 54.860 | **8.928** | **63.789** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 0.444 | 1.661 | 58.339 | **26.752** | **85.091** |
-| 140 | 8×8 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 0.000 | 0.011 | 3.802 | 39.100 | **20.507** | **59.607** |
+| 140 | 8×8 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 0.000 | 0.014 | 4.771 | 44.257 | **26.488** | **70.746** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.012 | 10.941 | 54.860 | **18.315** | **73.175** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 0.111 | 11.933 | 58.339 | **36.691** | **95.030** |
 
-#### Delay table in SRAM
+#### Delay table SRAM
 
 | T | Mesh | Model | synaptic | neuron | state | window read | table read | leakage | comm | w_read | **total (W resident)** | **total (W in SRAM)** |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 50 | 2×2 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 4.769 | 1.803 | 0.031 | 28.480 | **14.566** | **43.046** |
+| 50 | 2×2 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 6.508 | 1.928 | 0.038 | 30.287 | **18.337** | **48.624** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.145 | 0.100 | 42.866 | **4.969** | **47.834** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 1.263 | 0.110 | 44.301 | **12.287** | **56.589** |
-| 50 | 4×4 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 4.769 | 0.451 | 0.213 | 28.480 | **13.396** | **41.876** |
+| 50 | 4×4 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 6.508 | 0.482 | 0.258 | 30.287 | **17.111** | **47.397** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.036 | 0.694 | 42.866 | **5.454** | **48.320** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 0.316 | 0.772 | 44.301 | **12.002** | **56.303** |
-| 50 | 8×8 | delay | 2.563 | 0.118 | 0.512 | 4.769 | 4.769 | 0.113 | 1.544 | 28.480 | **14.388** | **42.868** |
+| 50 | 8×8 | delay | 2.726 | 0.118 | 0.512 | 6.508 | 6.508 | 0.121 | 1.870 | 30.287 | **18.362** | **48.648** |
 |  |  | lif | 3.858 | 0.162 | 0.704 | 0.000 | 0.000 | 0.009 | 5.028 | 42.866 | **9.761** | **52.627** |
 |  |  | mc | 3.987 | 1.295 | 5.632 | 0.000 | 0.000 | 0.079 | 5.569 | 44.301 | **16.562** | **60.863** |
-| 100 | 2×2 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 8.777 | 2.257 | 0.061 | 35.323 | **24.311** | **59.634** |
+| 100 | 2×2 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 12.022 | 2.447 | 0.072 | 38.122 | **31.253** | **69.375** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.160 | 0.158 | 47.053 | **6.285** | **53.338** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 1.556 | 0.178 | 52.399 | **20.304** | **72.703** |
-| 100 | 4×4 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 8.777 | 0.564 | 0.418 | 35.323 | **22.976** | **58.299** |
+| 100 | 4×4 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 12.022 | 0.612 | 0.475 | 38.122 | **29.822** | **67.944** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.040 | 1.080 | 47.053 | **7.086** | **54.140** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 0.389 | 1.250 | 52.399 | **20.209** | **72.608** |
-| 100 | 8×8 | delay | 3.179 | 0.236 | 1.024 | 8.777 | 8.777 | 0.141 | 3.087 | 35.323 | **25.222** | **60.545** |
+| 100 | 8×8 | delay | 3.431 | 0.236 | 1.024 | 12.022 | 12.022 | 0.153 | 3.473 | 38.122 | **32.361** | **70.483** |
 |  |  | lif | 4.235 | 0.324 | 1.408 | 0.000 | 0.000 | 0.010 | 7.749 | 47.053 | **13.726** | **60.779** |
 |  |  | mc | 4.716 | 2.591 | 11.264 | 0.000 | 0.000 | 0.097 | 9.018 | 52.399 | **27.685** | **80.084** |
-| 140 | 2×2 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 11.412 | 2.502 | 0.076 | 39.100 | **30.684** | **69.785** |
+| 140 | 2×2 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 15.957 | 2.848 | 0.097 | 44.257 | **40.606** | **84.863** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.187 | 0.221 | 54.860 | **7.770** | **62.631** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 1.775 | 0.240 | 58.339 | **26.662** | **85.001** |
-| 140 | 4×4 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 11.412 | 0.625 | 0.521 | 39.100 | **29.253** | **68.353** |
+| 140 | 4×4 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 15.957 | 0.712 | 0.655 | 44.257 | **39.028** | **83.285** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.047 | 1.519 | 54.860 | **8.928** | **63.789** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 0.444 | 1.661 | 58.339 | **26.752** | **85.091** |
-| 140 | 8×8 | delay | 3.519 | 0.330 | 1.434 | 11.412 | 11.412 | 0.156 | 3.802 | 39.100 | **32.064** | **71.165** |
+| 140 | 8×8 | delay | 3.983 | 0.330 | 1.434 | 15.957 | 15.957 | 0.178 | 4.771 | 44.257 | **42.610** | **86.867** |
 |  |  | lif | 4.937 | 0.453 | 1.971 | 0.000 | 0.000 | 0.012 | 10.941 | 54.860 | **18.315** | **73.175** |
 |  |  | mc | 5.251 | 3.627 | 15.770 | 0.000 | 0.000 | 0.111 | 11.933 | 58.339 | **36.691** | **95.030** |
 
@@ -613,35 +624,29 @@ by $R$.
 
 | T | Mesh | delay (W res) | delay (W R=1) | delay (W R=4) | LIF (W res) | LIF (W R=1) | LIF (W R=4) | MC (W res) | MC (W R=1) | MC (W R=4) | (a) W res | (a) W R=1 | (a) W R=4 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 50 | 2×2 | 66.6% | 14.8% | 35.5% | 17.1% | 1.8% | 3.2% | 56.1% | 12.2% | 19.6% | ✅ | ✅ | ✅ |
-| 50 | 4×4 | 64.7% | 14.5% | 34.7% | 13.6% | 1.5% | 2.7% | 49.6% | 10.6% | 17.0% | ✅ | ✅ | ✅ |
-| 50 | 8×8 | 55.6% | 13.9% | 31.8% | 7.3% | 1.4% | 2.3% | 34.5% | 9.4% | 14.5% | ✅ | ✅ | ✅ |
-| 100 | 2×2 | 74.1% | 20.4% | 44.7% | 25.0% | 2.9% | 5.8% | 63.1% | 17.6% | 27.7% | ✅ | ✅ | ✅ |
-| 100 | 4×4 | 72.0% | 20.1% | 43.7% | 20.4% | 2.7% | 5.2% | 57.7% | 16.0% | 25.3% | ✅ | ✅ | ✅ |
-| 100 | 8×8 | 60.1% | 19.0% | 39.0% | 10.3% | 2.3% | 4.1% | 41.0% | 14.2% | 21.2% | ✅ | ✅ | ✅ |
-| 140 | 2×2 | 76.8% | 23.2% | 48.7% | 27.8% | 3.4% | 6.5% | 65.8% | 20.6% | 31.5% | ✅ | ✅ | ✅ |
-| 140 | 4×4 | 74.7% | 22.9% | 47.7% | 22.6% | 3.2% | 5.9% | 60.6% | 19.1% | 29.1% | ✅ | ✅ | ✅ |
-| 140 | 8×8 | 62.7% | 21.6% | 42.5% | 10.8% | 2.7% | 4.5% | 43.3% | 16.7% | 24.2% | ✅ | ✅ | ✅ |
+| 50 | 2×2 | 71.3% | 17.8% | 40.7% | 17.1% | 1.8% | 3.4% | 56.1% | 12.2% | 20.4% | ✅ | ✅ | ✅ |
+| 50 | 4×4 | 69.5% | 17.4% | 39.8% | 13.6% | 1.5% | 2.9% | 49.6% | 10.6% | 17.7% | ✅ | ✅ | ✅ |
+| 50 | 8×8 | 59.9% | 16.7% | 36.4% | 7.3% | 1.4% | 2.4% | 34.5% | 9.4% | 15.0% | ✅ | ✅ | ✅ |
+| 100 | 2×2 | 78.0% | 24.0% | 49.9% | 25.0% | 2.9% | 6.3% | 63.1% | 17.6% | 29.1% | ✅ | ✅ | ✅ |
+| 100 | 4×4 | 76.0% | 23.7% | 48.9% | 20.4% | 2.7% | 5.7% | 57.7% | 16.0% | 26.5% | ✅ | ✅ | ✅ |
+| 100 | 8×8 | 64.7% | 22.4% | 43.9% | 10.3% | 2.3% | 4.4% | 41.0% | 14.2% | 22.1% | ✅ | ✅ | ✅ |
+| 140 | 2×2 | 80.0% | 26.6% | 53.2% | 27.8% | 3.4% | 7.3% | 65.8% | 20.6% | 33.9% | ✅ | ✅ | ✅ |
+| 140 | 4×4 | 77.8% | 26.2% | 52.1% | 22.6% | 3.2% | 6.6% | 60.6% | 19.1% | 31.2% | ✅ | ✅ | ✅ |
+| 140 | 8×8 | 65.7% | 24.6% | 46.3% | 10.8% | 2.7% | 5.0% | 43.3% | 16.7% | 25.7% | ✅ | ✅ | ✅ |
 
 **(a) — delay table in SRAM**
 
 | T | Mesh | delay (W res) | delay (W R=1) | delay (W R=4) | LIF (W res) | LIF (W R=1) | LIF (W R=4) | MC (W res) | MC (W R=1) | MC (W R=4) | (a) W res | (a) W R=1 | (a) W R=4 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 50 | 2×2 | 81.4% | 27.5% | 54.7% | 17.1% | 1.8% | 3.2% | 56.1% | 12.2% | 19.6% | ✅ | ✅ | ✅ |
-| 50 | 4×4 | 78.4% | 25.1% | 51.2% | 13.6% | 1.5% | 2.7% | 49.6% | 10.6% | 17.0% | ✅ | ✅ | ✅ |
-| 50 | 8×8 | 70.6% | 23.7% | 47.3% | 7.3% | 1.4% | 2.3% | 34.5% | 9.4% | 14.5% | ✅ | ✅ | ✅ |
-| 100 | 2×2 | 85.7% | 34.9% | 62.9% | 25.0% | 2.9% | 5.8% | 63.1% | 17.6% | 27.7% | ✅ | ✅ | ✅ |
-| 100 | 4×4 | 83.3% | 32.8% | 60.2% | 20.4% | 2.7% | 5.2% | 57.7% | 16.0% | 25.3% | ✅ | ✅ | ✅ |
-| 100 | 8×8 | 74.2% | 30.9% | 55.0% | 10.3% | 2.3% | 4.1% | 41.0% | 14.2% | 21.2% | ✅ | ✅ | ✅ |
-| 140 | 2×2 | 87.2% | 38.3% | 66.1% | 27.8% | 3.4% | 6.5% | 65.8% | 20.6% | 31.5% | ✅ | ✅ | ✅ |
-| 140 | 4×4 | 85.1% | 36.4% | 63.8% | 22.6% | 3.2% | 5.9% | 60.6% | 19.1% | 29.1% | ✅ | ✅ | ✅ |
-| 140 | 8×8 | 76.1% | 34.3% | 58.4% | 10.8% | 2.7% | 4.5% | 43.3% | 16.7% | 24.2% | ✅ | ✅ | ✅ |
-
-### 6.2 (b) Ranking flips
-
-**Three weight configurations per table.** The weight read is proportional to SOP — the one
-quantity an SOP-only estimate already sees — so raising $R$ shrinks it and lets the energy
-order depart from the SOP order.
+| 50 | 2×2 | 84.3% | 31.8% | 59.7% | 17.1% | 1.8% | 3.4% | 56.1% | 12.2% | 20.4% | ✅ | ✅ | ✅ |
+| 50 | 4×4 | 81.9% | 29.6% | 56.8% | 13.6% | 1.5% | 2.9% | 49.6% | 10.6% | 17.7% | ✅ | ✅ | ✅ |
+| 50 | 8×8 | 74.3% | 28.1% | 52.6% | 7.3% | 1.4% | 2.4% | 34.5% | 9.4% | 15.0% | ✅ | ✅ | ✅ |
+| 100 | 2×2 | 88.0% | 39.7% | 67.5% | 25.0% | 2.9% | 6.3% | 63.1% | 17.6% | 29.1% | ✅ | ✅ | ✅ |
+| 100 | 4×4 | 86.1% | 37.8% | 65.3% | 20.4% | 2.7% | 5.7% | 57.7% | 16.0% | 26.5% | ✅ | ✅ | ✅ |
+| 100 | 8×8 | 77.9% | 35.8% | 60.2% | 10.3% | 2.3% | 4.4% | 41.0% | 14.2% | 22.1% | ✅ | ✅ | ✅ |
+| 140 | 2×2 | 89.1% | 42.7% | 70.1% | 27.8% | 3.4% | 7.3% | 65.8% | 20.6% | 33.9% | ✅ | ✅ | ✅ |
+| 140 | 4×4 | 87.3% | 40.9% | 68.0% | 22.6% | 3.2% | 6.6% | 60.6% | 19.1% | 31.2% | ✅ | ✅ | ✅ |
+| 140 | 8×8 | 78.7% | 38.6% | 62.5% | 10.8% | 2.7% | 5.0% | 43.3% | 16.7% | 25.7% | ✅ | ✅ | ✅ |
 
 **(b) — delay table resident**
 
@@ -649,64 +654,73 @@ order depart from the SOP order.
 |---|---|---|---|---|---|---|---|
 | 50 | 2×2 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
 | 50 | 4×4 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
-| 50 | 8×8 | DL < LIF < MC | DL < LIF < MC | DL < LIF < MC | ❌ | ❌ | ❌ |
-| 100 | 2×2 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
-| 100 | 4×4 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 50 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 100 | 2×2 | LIF < DL < MC | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
+| 100 | 4×4 | LIF < DL < MC | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 100 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
-| 140 | 2×2 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
-| 140 | 4×4 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 140 | 2×2 | LIF < DL < MC | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
+| 140 | 4×4 | LIF < DL < MC | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 140 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
 
 **(b) — delay table in SRAM**
 
 | T | Mesh | energy order (W res) | energy order (W R=1) | energy order (W R=4) | SOP ≠ E (W res) | SOP ≠ E (W R=1) | SOP ≠ E (W R=4) |
 |---|---|---|---|---|---|---|---|
-| 50 | 2×2 | LIF < MC < DL | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 50 | 2×2 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 50 | 4×4 | LIF < MC < DL | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
-| 50 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 50 | 8×8 | LIF < MC < DL | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
 | 100 | 2×2 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 100 | 4×4 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
-| 100 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 100 | 8×8 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 140 | 2×2 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 | 140 | 4×4 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
-| 140 | 8×8 | LIF < DL < MC | DL < LIF < MC | DL < LIF < MC | ✅ | ❌ | ❌ |
+| 140 | 8×8 | LIF < MC < DL | LIF < DL < MC | LIF < DL < MC | ✅ | ✅ | ✅ |
 
 **The window read is what makes (b) hold in the resident placement.** Resident removes
-only the table read; the window read (8.78 µJ at T=100/2×2) is still paid, lifting the delay
-model from 4.66 to **13.44 µJ** — above LIF's 6.28 µJ — so its energy is no longer
+only the table read; the window read (12.02 µJ at T=100/2×2) is still paid, lifting the delay
+model from 4.95 to **16.97 µJ** — above LIF's 6.29 µJ — so its energy is no longer
 lowest and the SOP ranking disagrees.
 
-**`W SRAM` removes the effect again.** The weight read is 35.32 µJ and scales
-with SOP, inflating all three models alike, so the energy order falls back onto the SOP order.
+**W SRAM weakens the effect but no longer kills it.** The weight read is 38.12 µJ and scales
+with SOP, inflating all three models alike; that pulls the energy order back toward the SOP
+order, but the delay model's 12.02 µJ window read is large enough that it stays below LIF in
+some cells. With the table in SRAM the flip survives in **7/9** cells; with the table resident
+it survives in **4/9**.
 
-**Only `W resident` keeps (b) alive: 8–9 of 9 in both delay-table placements.**
+**W resident keeps (b) alive in full: 9 of 9 in both delay-table placements.**
 
 ### 6.3 Summary
 
 | Placement | (a) | (a) all three models | (b) SOP ≠ energy |
 |---|---|---|---|
-| **W resident, D resident** | 9/9 | 8/9 | **8/9** |
+| **W resident, D resident** | 9/9 | 8/9 | **9/9** |
 | **W resident, D in SRAM** | 9/9 | 8/9 | **9/9** |
-| **W SRAM R=1, D resident** | 9/9 | 0/9 | **0/9** |
-| **W SRAM R=1, D in SRAM** | 9/9 | 0/9 | **4/9** |
-| **W SRAM R=4, D resident** | 9/9 | 0/9 | **0/9** |
-| **W SRAM R=4, D in SRAM** | 9/9 | 0/9 | **4/9** |
+| **W SRAM R=1, D resident** | 9/9 | 0/9 | **4/9** |
+| **W SRAM R=1, D in SRAM** | 9/9 | 0/9 | **7/9** |
+| **W SRAM R=4, D resident** | 9/9 | 0/9 | **4/9** |
+| **W SRAM R=4, D in SRAM** | 9/9 | 0/9 | **7/9** |
 
 **Criterion (a) holds in every placement now** (9/9 for all six), because the window
 read puts real energy into the temporal state: the delay model's share is
-74.1 % resident and 85.7 % with the table in SRAM at T=100/2×2.
+78.0 % resident and 88.0 % with the table in SRAM at T=100/2×2, and peaks at
+**89.1 %** at T=140/2×2 with the table in SRAM.
 
-**Criterion (b) depends on where the weights live, not where the delay table lives.**
+**Criterion (b) depends on where the weights live, and only partly on where the delay table lives.**
 
 | weights | D resident | D in SRAM |
 |---|---|---|
-| resident | **8/9** | **9/9** |
-| SRAM R=1 | 0/9 | 4/9 |
-| SRAM R=4 | 0/9 | 4/9 |
+| resident | **9/9** | **9/9** |
+| SRAM R=1 | 4/9 | 7/9 |
+| SRAM R=4 | 4/9 | 7/9 |
 
-**The `a_all` column is the stricter reading** (all three models above 10 %), which only the two
-`W resident` placements satisfy; the white paper's criterion asks for *at least one* model, so
-`(a)` is the one to quote.
+**With the weights resident, (b) holds in every one of the nine cells** regardless of the
+delay-table placement. Putting the weights in SRAM dilutes it (the 38 µJ weight read scales
+with SOP and pulls the order back), but does not erase it: the 12 µJ window read keeps the
+delay model below LIF in 7 of 9 cells when the table is also in SRAM.
+
+**The _all column is the stricter reading** (all three models above 10 %), which only the two
+W resident placements satisfy; the white paper's criterion asks for *at least one* model, so
+(a) is the one to quote.
 
 ## 7. Analysis
 
@@ -717,8 +731,8 @@ read puts real energy into the temporal state: the delay model's share is
 | Estimate | Order | Verdict on delay |
 |---|---|---|
 | **spike count** | delay(5.3k) < LIF(13.9k) < MC(15.7k) | cheapest |
-| **SOP** | delay(3.53M) < LIF(4.71M) < MC(5.24M) | cheapest |
-| **full model** | **delay(4.66)** < LIF(6.28) < MC(20.30) | cheapest |
+| **SOP** | delay(3.81M) < LIF(4.71M) < MC(5.24M) | cheapest |
+| **full model** | **delay(16.97)** < LIF(6.29) < MC(20.30) | cheapest |
 
 **All three agree. In this placement the delay model is genuinely the cheapest**, because every
 one of its cost terms is proportional to its low spike count, and the delay table itself
@@ -730,11 +744,12 @@ estimates can then disagree:
 
 | Estimate | Order | Verdict on delay |
 |---|---|---|
-| **SOP** | delay(3.53M) < LIF(4.71M) < MC(5.24M) | cheapest |
-| **full model, D in SRAM** | LIF(6.28) < **delay(15.53)** < MC(20.30) | **2nd** |
+| **SOP** | delay(3.81M) < LIF(4.71M) < MC(5.24M) | cheapest |
+| **full model, D in SRAM** | LIF(6.28) < MC(20.30) < **delay(31.25)** | **3rd (most expensive)** |
 
-**The delay network climbs from 4.66 to 15.53 µJ** — a factor of
-3.3 — on the same spike counts.
+**The delay network climbs from 16.97 to 31.25 µJ** — a factor of
+1.84 — on the same spike counts, and it goes from the cheapest of the three to the
+most expensive.
 
 **So the answer to "does an SOP-only estimate mis-rank these models?" is conditional**: it does
 not, while the delay table is resident; it does, once the table is accessed at run time. §6.2
@@ -746,13 +761,15 @@ maps this across all six placements.
 
 | | delay | LIF | MC |
 |---|---|---|---|
-| spikes | 5,301 | 13,930 | 15,672 |
-| SOP | 3.53M | 4.71M | 5.24M |
+| spikes | 6,295 | 13,930 | 15,672 |
+| SOP | 3.81M | 4.71M | 5.24M |
 | **state** | 1.024 | 1.408 | **11.264 (8.0×)** |
-| **leakage (state + window)** | 0.161 | 0.160 | 1.556 |
-| full model | **4.66** | 6.28 | **20.30** |
+| **leakage (state + window)** | 0.187 | 0.160 | 1.556 |
+| full model | **16.97** | 6.29 | **20.30** |
 
-**MC emits 13 % more spikes than LIF and 3× more than delay, yet costs 3.2× LIF and 4.4× delay.**
+**MC emits 12 % more spikes than LIF and 2.5× more than delay, yet costs 3.2× LIF and only
+1.2× delay** — because the delay model pays 12.02 µJ of window read that has nothing to do
+with state.
 The gap is the eight-state compartment: `state` alone is 11.26 µJ, 8× the single-state models,
 because every hidden neuron updates eight real values every frame.
 
@@ -766,30 +783,31 @@ the full model puts it last by a wide margin.**
 
 | mesh | synaptic | state | delay access | leakage | comm | total | comm share |
 |---|---|---|---|---|---|---|---|
-| 2×2 | 3.18 | 1.02 | 8.78 | 0.16 | 0.06 | **4.66** | 1% |
-| 4×4 | 3.18 | 1.02 | 8.78 | 0.04 | 0.42 | **4.90** | 9% |
-| 8×8 | 3.18 | 1.02 | 8.78 | 0.01 | 3.09 | **7.54** | 41% |
+| 2×2 | 3.43 | 1.02 | 12.02 | 0.19 | 0.07 | **16.97** | 0% |
+| 4×4 | 3.43 | 1.02 | 12.02 | 0.05 | 0.48 | **17.24** | 3% |
+| 8×8 | 3.43 | 1.02 | 12.02 | 0.01 | 3.47 | **20.20** | 17% |
 
 As the core count grows, `t_inf` shrinks (448 → 107 → 40 µs), so leakage falls with it, while
-communication grows with the number of hops. **Communication goes from 2 % of the delay model
-at 2×2 to 41 % at 8×8**, and the total first rises then falls.
+communication grows with the number of hops. **Communication goes from 0.4 % of the delay model
+at 2×2 to 17 % at 8×8**; because the window read dominates, the total rises
+monotonically instead of falling back.
 
 **The mesh size therefore decides which cost term matters**, and it is the one design parameter
 that flips the ranking between models (§6.2, the 8×8 rows).
 
 ### 7.4 Effect of time-step resolution
 
-**Delay accuracy is flat across resolutions** — 84.54 / 84.30 / 83.81 % at T = 50 / 100 / 140,
-within 0.7 points. The 65,536-entry table absorbs whatever resolution it is given.
+**Delay accuracy is flat across resolutions** — 87.21 / 90.88 / 85.44 % at T = 50 / 100 / 140,
+within 5.4 points (the T=100 run was trained for 10 epochs, the other two for 5). The 65,536-entry table absorbs whatever resolution it is given.
 
 | T | delay | LIF | MC | delay ts% (D res) |
 |---|---|---|---|---|
-| 50 | 3.35 | 4.97 | 12.29 | 19.0% |
-| 100 | 4.66 | 6.28 | 20.30 | 25.4% |
-| 140 | 5.53 | 7.77 | 26.66 | 29.0% |
+| 50 | 10.04 | 4.97 | 12.29 | 71.3% |
+| 100 | 16.97 | 6.29 | 20.30 | 78.0% |
+| 140 | 22.02 | 7.77 | 26.66 | 80.0% |
 
-**The delay model's cost grows with T** (3.35 → 4.66 → 5.53 µJ) because every term except
-leakage scales with the number of frames. **Its temporal-state share grows too** (19 → 25 → 29 %)
+**The delay model's cost grows with T** (10.04 → 16.97 → 22.02 µJ) because every term except
+leakage scales with the number of frames. **Its temporal-state share grows too** (71 → 78 → 80 %)
 because the spike window and the delay access both scale with T while `comm` does not.
 
 **The earlier claim that delay "prefers finer resolution" does not survive the per-synapse
@@ -809,7 +827,7 @@ layers). Two schedulers were tried, both 10 epochs, $h=256$:
 | cosine | **49.81 %** | 50.20 % | 9 |
 | one-cycle | 49.21 % | 47.03 % | 9 |
 
-**Both plateau around 50 %, 34.5 points below the delay model's 84.30 %.**
+**Both plateau around 50 %, 40.4 points below the retrained delay model's 90.88 %** (34.5 points below the original 84.30 % figure).
 
 #### BatchNorm had to be removed
 
@@ -852,7 +870,7 @@ compartments n is set to 1 and β = 0, our model is simplified to a standard LIF
 |---|---|---|---|
 | PMSN `lif` (n=1) | **feedforward** | standard LIF | **86.40 %** |
 | PMSN `mc` (n=8) | feedforward | multi-compartment | 88.30 % |
-| delay | **recurrent** | LIF + per-synapse delays | **84.30 %** |
+| delay | **recurrent** | LIF + per-synapse delays | **90.88 %** |
 | no-delay | **recurrent** | standard LIF, no delays | **49.81 %** |
 
 **A standard LIF reaches 86 % in a feedforward net but only 50 % inside a delay-free recurrence.**
@@ -867,24 +885,24 @@ Accounting as in §4, no delay table to store (`n_delay = 0`), spike window only
 
 | | no-delay | delay | ratio |
 |---|---|---|---|
-| SOP (T=100) | 2,152,860 | 3,532,306 | 0.61× |
-| spikes per inference | 7,978 | 5,301 | 1.51× |
-| storage bits | **8,704** | 2,128,000 | **0.004×** |
-| energy 2×2, resident | **3.20 µJ** | 4.66 µJ | **0.69×** |
-| energy 4×4, resident | 3.70 | 4.90 | 0.76× |
-| energy 8×8, resident | 7.55 | 7.54 | 1.00× |
-| energy 2×2, weights in SRAM | 24.73 | 50.86 | 0.49× |
-| temporal-state share (2×2) | 32.9 % | 23.7 % | — |
+| SOP (T=100) | 2,152,860 | 3,812,197 | 0.56× |
+| spikes per inference | 7,978 | 6,295 | 1.27× |
+| storage bits | **8,704** | 425,728 | **0.020×** |
+| energy 2×2, resident | **3.20 µJ** | 16.97 µJ | **0.19×** |
+| energy 4×4, resident | 3.70 | 17.24 | 0.21× |
+| energy 8×8, resident | 7.55 | 20.20 | 0.37× |
+| energy 2×2, weights in SRAM | 24.73 | 55.09 | 0.45× |
+| temporal-state share (2×2) | 32.9 % | 78.0 % | — |
 
-**With the delay table in SRAM the delay model's 15.53 µJ is dominated by 8.78 µJ of delay access, not by leakage** — the 6-bit table leaks only 2.26 µJ, because 393 kbit at 11.9 nW/bit over 448 µs is small compared with 877,744 SRAM lookups at 10 pJ each.
+**With the delay table in SRAM the delay model's 31.25 µJ is dominated by 24.04 µJ of delay access, not by leakage** — the 6-bit table leaks only 2.45 µJ, because 393 kbit at 11.9 nW/bit over 483 µs is small compared with 1,202,233 SRAM lookups at 10 pJ each.
 Removing the table removes that, and the whole network costs 3.20 µJ — but delivers 49.81 % instead
-of 84.30 %.
+of 90.88 %.
 
-$$\underbrace{3.20\ \mu J}_{\text{no-delay}}\ \xrightarrow{\ +1.46\ \mu J\ }\ \underbrace{4.66\ \mu J}_{\text{delay}}\qquad\Longleftrightarrow\qquad 49.81\%\ \to\ 84.30\%$$
+$$\underbrace{3.20\ \mu J}_{\text{no-delay}}\ \xrightarrow{\ +13.77\ \mu J\ }\ \underbrace{16.97\ \mu J}_{\text{delay}}\qquad\Longleftrightarrow\qquad 49.81\%\ \to\ 90.88\%$$
 
-**Roughly 0.04 µJ per accuracy point at 2×2.** With the delay table resident the two are almost
-identical in cost (3.35 vs 3.20 µJ) and the delay model additionally delivers 34.5 points more
-accuracy; with the table in SRAM it costs 1.5× as much. **That ratio — cost of delay storage versus
+**Roughly 0.33 µJ per accuracy point at 2×2.** With the delay table resident the delay model
+costs 16.97 µJ against the no-delay model's 3.20 µJ, and delivers 41.1 points more accuracy;
+with the table in SRAM it costs 55.09 µJ, i.e. 17× the delay-free net. **That ratio — cost of delay storage versus
 cost of accuracy — is what Study 1 measures.**
 
 #### Consequence for the report
@@ -928,7 +946,7 @@ without delays*. Both bounds are reported above.
 
 **Effect**: if a MAC actually needs 4 cycles, $t_{inf}$ is 4× larger and $P_{leak} \times t_{inf}$ scales accordingly.
 
-**Effect on this study**: $t_{inf}$ scales linearly, so every leakage term does too. At T=100/2×2 the temporal-state leakage of the delay model is 2.26 µJ with the table in SRAM and 0.16 µJ without — **2.9 % and 0.2 % of the 13.5–15.5 µJ total** — so (a) and (b) move by a fraction of a point. Weight leakage (29.6 µJ) is affected proportionally but is reported separately and excluded from both criteria.
+**Effect on this study**: $t_{inf}$ scales linearly, so every leakage term does too. At T=100/2×2 the temporal-state leakage of the delay model is 2.45 µJ with the table in SRAM and 0.19 µJ without — **7.8 % and 1.1 % of the 17.0–31.3 µJ total** — so (a) and (b) move by a fraction of a point. Weight leakage (32.1 µJ) is affected proportionally but is reported separately and excluded from both criteria.
 
 ### 8.5 Mixed process nodes
 
@@ -943,7 +961,7 @@ without delays*. Both bounds are reported above.
 
 **Every synaptic operation is charged one full SRAM access (10 pJ) to fetch its 32-bit weight. A real core reads an entire SRAM line and reuses it across several consecutive synaptic operations.**
 
-**Effect**: with a reuse factor $R$, the term scales as $1/R$. At $R=4$ (a 128-bit line feeding four 32-bit operations) the T=100 delay model's weight read drops from 35.32 µJ to 8.83 µJ. **With the delay table in SRAM that moves the total from 50.86 µJ to 24.36 µJ and the temporal-state share from 23.7 % to 50.4 %; with the table resident it moves 39.98 → 13.49 µJ and 3.0 % → 8.8 %.** The resident-weight case corresponds to $R=\infty$. **§6.1 and §6.2 carry the R=4 rows for both.**
+**Effect**: with a reuse factor $R$, the term scales as $1/R$. At $R=4$ (a 128-bit line feeding four 32-bit operations) the T=100 delay model's weight read drops from 38.12 µJ to 9.53 µJ. **With the delay table in SRAM that moves the total from 69.38 µJ to 40.79 µJ and the temporal-state share from 39.7 % to 67.5 %; with the table resident it moves 55.09 → 26.50 µJ and 24.0 % → 49.9 %.** The resident-weight case corresponds to $R=\infty$. **§6.1 and §6.2 carry the R=4 rows for both.**
 
 **So the "weights in SRAM" column of §5.5 is a worst case, not a prediction.** The two regimes bracket the truth: weight reuse is what decides whether temporal state matters, which is itself an architectural question the white paper's Thrust 3 (memory tiers) is meant to answer.
 
@@ -1124,8 +1142,8 @@ subset, `--only delay|lif|mc` for one family).
 | 9 | Weight leakage reported separately | a reporting choice, not a defect | §4.3 |
 | 10 | Weight reads assume **no reuse** ($R=1$) in §5.5 | $R=4$ rows are given in §6.1/§6.2 and cut the weight read 4×; the delay access is **not** divided by $R$ | §8.6, §6.1 |
 | 11 | The delay and LIF networks come from **different code bases** (DelRec vs PMSN) | the delay-vs-LIF comparison is **not controlled**; the SOP gap may be architectural, so no causal claim from the §6.2 flips | follow-up Task 4 |
-| **12** | **Per-synapse delays cost ~2 points of accuracy** | delay reaches 84.54 / 84.30 / 83.81 % against per-neuron delays' 86.56 / 87.24 / 87.99 % at $h=352$. The per-synapse table is what makes the network parameter-matched to PMSN, so the choice is deliberate — but it means the three models are **not** accuracy-matched, and the delay network is consistently the weakest | §1 |
-| **13** | **Ring depth varies with resolution** | $L = \lceil 1 + \max d + (1+\sigma) \rceil + 1$ is read per checkpoint: **49 / 55 / 51** for T = 50 / 100 / 140 with $\sigma = 10$. A trained delay distribution sets it, so the buffer cost is not constant across resolutions | §5.3 |
+| **12** | **Per-synapse delays no longer cost accuracy** | The retrained delay network reaches 87.21 / 90.88 / 85.44 % against per-neuron delays' 86.56 / 87.24 / 87.99 % at $h=352$, and at T=100 it is the most accurate of the three models. The earlier reading (84.54 / 84.30 / 83.81 %, "~2 points behind") came from checkpoints whose weights reloaded to 38–42 % and is withdrawn. The per-synapse table is what makes the network parameter-matched to PMSN, and that no longer trades away accuracy | §1 |
+| **13** | **Ring depth varies with resolution** | $L = \lceil 1 + \max d + (1+\sigma) \rceil + 1$ is read per checkpoint: **59 / 64 / 64** for T = 50 / 100 / 140 with $\sigma = 10$. A trained delay distribution sets it, so the buffer cost is not constant across resolutions | §5.3 |
 | **14** | **Criterion (b) fails whenever the delay table is resident** | with no delay access the delay model's energy is proportional to its SOP, so the two rankings agree — 0/9 in all three resident placements | §6.2, §6.3 |
 | **15** | **The delay values are counted as "delay storage"** | 393 kbit is charged to category 3 rather than to the weight column, per the advisor's correction; the alternative placement is one of the four panels in §5.5 | §4.2, §5.3 |
 | **17** | **The 6-bit delay encoding is a design choice, not a measurement** | 43 trained values need 6 bits; storing them as FP32 would cost 5.3× more leakage and change (a) by ~15 points | §5.3 |

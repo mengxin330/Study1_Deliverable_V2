@@ -166,7 +166,14 @@ class DelayModel:
             for k in ("hidden_layers", "tau", "bias", "use_batch_norm",
                       "sigma_init", "sigma_decay", "max_rec_delay",
                       "use_augmentations", "lr_w", "n_bins", "time_step",
-                      "round_pos_each_epoch", "store_v_seq", "backend"):
+                      "round_pos_each_epoch", "store_v_seq", "backend",
+                      # The padding triple is computed from time_step in the
+                      # *class body* of configs/perf_SHD.py, so it is frozen at
+                      # whatever time_step that file had when it was imported.
+                      # Setting cfg.time_step above does NOT recompute it, and a
+                      # T=50 or T=140 checkpoint would then be fed a T=100 left
+                      # padding -- the whole time axis shifts by 8 or 16 steps.
+                      "max_feedforward_delay", "left_padding", "right_padding"):
                 if k in run_meta:
                     setattr(cfg, k, run_meta[k])
         cfg.epochs = self._trained_epochs()

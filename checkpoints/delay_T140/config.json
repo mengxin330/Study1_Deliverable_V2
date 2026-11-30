@@ -8,8 +8,9 @@
   "decay_input": false,
   "delay_std_init": 15,
   "detach_reset": true,
-  "epochs": 10,
+  "epochs": 5,
   "feedforward_dropout_rate": 0.4,
+  "fixed_T": 100,
   "hidden_layers": [
     256,
     256
@@ -38,7 +39,7 @@
   "output_size": 20,
   "rec_delay_init_gain": 1.0,
   "recurrent_dropout_rate": 0.2,
-  "results_dir": "/content/work/exp/synaptic_h256_T140",
+  "results_dir": "/content/exp_T140_5ep",
   "right_padding": 12,
   "round_pos_each_epoch": true,
   "scheduler_pos": "cos",

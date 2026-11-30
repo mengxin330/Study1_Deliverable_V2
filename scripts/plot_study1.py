@@ -60,6 +60,7 @@ def load(path: pathlib.Path, combo: str):
     print(f"        {len(src['configs'])} configurations")
 
     parts = PARTS_SRAM if "sram" in combo.split("_d_")[-1] else PARTS_RES
+    d_sram = "sram" in combo.split("_d_")[-1]
     E, SPK, ACC, SOP = {}, {}, {}, {}
     for key, cfg in src["configs"].items():
         T = cfg["T"]
@@ -70,7 +71,12 @@ def load(path: pathlib.Path, combo: str):
         SOP.setdefault(T, {})
         for m in MODELS:
             mm = cfg["models"][m]
-            c = mm["components_uJ"]
+            c = dict(mm["components_uJ"])
+            # The measurement splits the delay-table consumption into an
+            # unavoidable window read plus a table read that only the
+            # delay-table-in-SRAM placements pay.  plot_study1's stacked bars
+            # want them as one "delay_access" slice, so fold them here.
+            c["delay_access"] = c["window_read"] + (c["table_read"] if d_sram else 0.0)
             E[T][ncores][m] = {k: c[k] for k, _, _ in parts}
             E[T][ncores][m]["total"] = cfg["combos"][combo]["totals_uJ"][m]
             if m not in SPK[T]:
