@@ -31,7 +31,7 @@ White-paper wording:
 
 | Model | Source | Params | Neurons | Epochs | Checkpoint |
 |---|---|---|---|---|---|
-| **delay 256** | DelRec (`alexmaxad/DelRec`), learned per-synapse delays | **239,124** | **532** (incl. output LIF) | **10** | best validation |
+| **delay 256** | DelRec (`alexmaxad/DelRec`), learned per-synapse delays | **239,124** | **532** (incl. output LIF) | **10** (T=100)<br>**5** (T=50, T=140) | best validation (every T) |
 | **plain LIF** | PMSN (`xychen-comp/...-PMSN`), $d_{state}=1$ | 187,988 | 704 | 5 | last epoch |
 | **multi-compartment** | PMSN, $d_{state}=8$ (4 complex) | 200,660 | 704 | 3 | last epoch |
 
@@ -45,6 +45,8 @@ twice as many**, and the three models would no longer be comparable. At $h=256$ 
 test accuracy. §10 records the accuracy cost of that choice.
 
 **Why PMSN uses the last epoch rather than best**: MC peaks at epoch 1 and drops ~1 point by epoch 2. Taking best would raise it by 1.5–2 points and widen the gap to LIF to 3–4 points, breaking matched accuracy.
+
+**Why the delay model uses best validation.** The delay network is trained longer — 10 epochs at T = 100, 5 at T = 50 and T = 140 — because a per-synapse delay table converges more slowly than a fixed-time-constant neuron. Checkpoint is selected by validation accuracy at every resolution (`best_epoch` 4 / 8 / 4 for T = 50 / 100 / 140). At T = 50 and T = 140 that epoch *is* the last one, so best and last coincide; only at T = 100 do they differ (epoch 8 vs 9, 94.98 vs 94.66 % validation). All nine configurations land inside the 85–91 % band the white paper's matched-accuracy requirement asks for.
 
 ### Is the delay per neuron or per synapse?
 
@@ -88,6 +90,13 @@ and at T=100 the delay model is the most accurate of the three.** The three DelR
 original checkpoints read 84.54 / 84.30 / 83.81 % but their saved weights reloaded to 38–42 %,
 so those figures were not reproducible and have been replaced. All three models stay inside one
 accuracy band (85–91 %), which is what the white paper's "matched accuracy" asks for.
+
+**These three are Colab T4 values.** Study 2 evaluates the same
+`per_syn_T100_good` checkpoint on local CPU and obtains 90.4240 % through the same
+`trainer.test` path — a 0.45 pt gap from device-level floating-point accumulation.
+Study 1 reports the figure recorded at training time (90.8772 %); Study 2 uses
+the CPU value as its baseline because all of its accuracy measurements run on CPU.
+Both are the same checkpoint under the same metric.
 
 ---
 
@@ -169,8 +178,9 @@ resolution.
 
 ### 2.3 Training commands
 
-Full guide: `patches/TRAINING.md`. The nine runs are driven by `training_bundle/`, which
-ships every modified file so **no patching step is needed**:
+Full guide: `patches/TRAINING.md`. The eleven runs are driven by `training_bundle/`,
+which ships every modified file so **no patching step is needed** — nine model runs
+(three architectures at three resolutions) plus two no-delay controls:
 
 ```bash
 unzip -q training_bundle.zip -d /content
@@ -798,7 +808,7 @@ that flips the ranking between models (§6.2, the 8×8 rows).
 ### 7.4 Effect of time-step resolution
 
 **Delay accuracy is flat across resolutions** — 87.21 / 90.88 / 85.44 % at T = 50 / 100 / 140,
-within 5.4 points (the T=100 run was trained for 10 epochs, the other two for 5). The 65,536-entry table absorbs whatever resolution it is given.
+within 5.4 points (training budgets differ; see §1). The 65,536-entry table absorbs whatever resolution it is given.
 
 | T | delay | LIF | MC | delay ts% (D res) |
 |---|---|---|---|---|
@@ -990,8 +1000,9 @@ without delays*. Both bounds are reported above.
 
 ### 9.2 From scratch
 
-**Training** — the nine runs are driven by `training_bundle/`, which ships every
-modified file so there is no patching step:
+**Training** — the eleven runs are driven by `training_bundle/`, which ships every
+modified file so there is no patching step: nine model runs (01..09) plus two
+no-delay controls (10..11, T = 100 only).
 
 ```bash
 unzip -q training_bundle.zip -d /content
