@@ -164,7 +164,7 @@ across resolutions and the buffer depth stays comparable.
 The one exception is `max_feedforward_delay`, which does follow the physical-time
 rule — and has **no effect here**, because the networks contain no `dcls` layer.
 
-These values live in `training_bundle/delrec/config_T{50,100,140}.py`, one file per
+These values live in `delrec/config_T{50,100,140}.py` inside `training_bundle.zip`, one file per
 resolution.
 
 ### 2.2 PMSN: two changes
@@ -178,7 +178,7 @@ resolution.
 
 ### 2.3 Training commands
 
-Full guide: `patches/TRAINING.md`. The eleven runs are driven by `training_bundle/`,
+Full guide: `TRAINING.md` inside `training_bundle.zip`. The eleven runs are driven by that bundle,
 which ships every modified file so **no patching step is needed** — nine model runs
 (three architectures at three resolutions) plus two no-delay controls:
 
@@ -1000,7 +1000,7 @@ without delays*. Both bounds are reported above.
 
 ### 9.2 From scratch
 
-**Training** — the eleven runs are driven by `training_bundle/`, which ships every
+**Training** — the eleven runs are driven by `training_bundle.zip`, which ships every
 modified file so there is no patching step: nine model runs (01..09) plus two
 no-delay controls (10..11, T = 100 only).
 
@@ -1009,7 +1009,7 @@ unzip -q training_bundle.zip -d /content
 bash /content/bundle/runs/02_delay_T100.sh      # delay      (01..03)
 bash /content/bundle/runs/06_pmsn_lif_T100.sh   # PMSN       (04..09)
 bash /content/bundle/runs/10_nodelay_cos.sh     # no-delay   (10..11, T=100 only)
-# ... 11 runs in total; see patches/TRAINING.md and §7.5
+# ... 11 runs in total; see TRAINING.md in training_bundle.zip and §7.5
 ```
 
 **The two no-delay scripts are also copied verbatim into `patches/runs/`, so they travel with this

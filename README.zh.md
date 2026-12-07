@@ -133,7 +133,7 @@ $$\text{duration} = \frac{1400\ \text{ms}}{T}\ \text{ms/frame}, \quad T \in \{50
 
 唯一的例外是 `max_feedforward_delay`，它确实遵循物理时间规则——但**在本网络中毫无作用**，因为网络不含 `dcls` 层。
 
-这些值存放在 `training_bundle/delrec/config_T{50,100,140}.py`，每个分辨率一个文件。
+这些值存放在 `training_bundle.zip` 里的 `delrec/config_T{50,100,140}.py`，每个分辨率一个文件。
 
 ### 2.2 PMSN：两处改动
 
@@ -146,7 +146,7 @@ $$\text{duration} = \frac{1400\ \text{ms}}{T}\ \text{ms/frame}, \quad T \in \{50
 
 ### 2.3 训练命令
 
-完整指南见 `patches/TRAINING.md`。11 次训练由 `training_bundle/` 驱动，其中已包含全部改好的文件，**无需任何打补丁步骤**——9 次模型训练（三个架构 × 三个分辨率）外加 2 次无延迟对照：
+完整指南见 `training_bundle.zip` 里的 `TRAINING.md`。11 次训练由该包驱动，其中已包含全部改好的文件，**无需任何打补丁步骤**——9 次模型训练（三个架构 × 三个分辨率）外加 2 次无延迟对照：
 
 ```bash
 unzip -q training_bundle.zip -d /content
@@ -900,14 +900,14 @@ $$\underbrace{3.20\ \mu J}_{\text{无延迟}}\ \xrightarrow{\ +13.77\ \mu J\ }\ 
 
 ### 9.2 从零开始
 
-**训练**——11 次训练由 `training_bundle/` 驱动，其中已包含全部改好的文件，**无需任何打补丁步骤**：
+**训练**——11 次训练由 `training_bundle.zip` 驱动，其中已包含全部改好的文件，**无需任何打补丁步骤**：
 
 ```bash
 unzip -q training_bundle.zip -d /content
 bash /content/bundle/runs/02_delay_T100.sh      # delay      (01..03)
 bash /content/bundle/runs/06_pmsn_lif_T100.sh   # PMSN       (04..09)
 bash /content/bundle/runs/10_nodelay_cos.sh     # 无延迟     (10..11，仅 T=100)
-# ... 共 11 次；见 patches/TRAINING.md 与 §7.5
+# ... 共 11 次；见 training_bundle.zip 里的 TRAINING.md 与 §7.5
 ```
 
 **两个无延迟脚本也原样复制到了 `patches/runs/`，随本交付物一起走，不依赖 bundle。** 它们都会在启动前把 `use_batch_norm` 设为 `False`、`max_grad_val` 设为 `1.5`——少了这两处改动网络就学不动（§7.5）。
