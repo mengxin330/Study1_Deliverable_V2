@@ -14,9 +14,9 @@
       "MB": 3.9
     },
     "delay_T100": {
-      "events": 12000917,
+      "events": 14250039,
       "file": "spikes_delay_T100.npz",
-      "MB": 6.5
+      "MB": 6.9
     },
     "delay_T140": {
       "events": 15159386,
