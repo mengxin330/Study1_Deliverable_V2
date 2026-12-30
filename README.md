@@ -6,6 +6,8 @@
 > Data collected: 2026-11-27
 > Data basis: **all 2,264 samples of the SHD test split**
 
+> **Note (Study 3 update):** The per-connection access count overstates the delay and window reads. See Study 3 for the packed-word accounting.
+
 ---
 
 ## 0. What this report answers
